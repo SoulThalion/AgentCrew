@@ -63,6 +63,7 @@ import {
   noteFocusedAgentId,
 } from './learnTitles';
 import { readUsoLabels, refreshCursorUsage } from './cursorUsage';
+import { readClaudeUsoLabels, refreshClaudeUsage } from './claudeUsage';
 import { announceUsoThresholds } from './usoAlerts';
 import { isCursorAlive } from './cursorAlive';
 import {
@@ -72,7 +73,12 @@ import {
   takeAllDoneAnnounce,
 } from './allDoneAviso';
 import { pathToFileURL } from 'node:url';
-import { readTitulo, writeTitulo } from '@agentcrew/core';
+import {
+  hasLiveClaudeSession,
+  isClaudeSession,
+  readTitulo,
+  writeTitulo,
+} from '@agentcrew/core';
 
 const STRIP_WIDTH = 72;
 /**
@@ -278,7 +284,14 @@ function agentsPayload(): string {
       focused: Boolean(a.focused),
     };
   });
-  const uso = readUsoLabels(stateDir());
+  // Footer: uso de cada herramienta abierta (Cursor, Claude o ambas).
+  const claudeOn = hasLiveClaudeSession(stateDir());
+  const uso = {
+    ...readUsoLabels(stateDir()),
+    claude: readClaudeUsoLabels(stateDir()),
+    showCursor: cursorAliveNow || !claudeOn,
+    showClaude: claudeOn,
+  };
   return JSON.stringify({ agents, stateDir: stateDir(), uso });
 }
 
@@ -472,10 +485,18 @@ function followCursorEnabled(): boolean {
   return !fs.existsSync(path.join(stateDir(), 'watch-off.txt'));
 }
 
+/** Último sondeo Cursor (footer: qué uso mostrar). */
+let cursorAliveNow = true;
+
 function checkCursorStillThere(): void {
   if (!followCursorEnabled()) return;
   void isCursorAlive().then((alive) => {
-    if (alive) {
+    if (alive !== cursorAliveNow) {
+      cursorAliveNow = alive;
+      pushAgents(true);
+    }
+    // Proceso claude de una sesión vivo mantiene el panel aunque Cursor esté cerrado.
+    if (alive || hasLiveClaudeSession(stateDir())) {
       cursorGoneSince = 0;
       return;
     }
@@ -834,6 +855,11 @@ function startWatchers(): void {
         if (ok) pushAgents(true);
         maybeAnnounceUso();
       });
+      if (hasLiveClaudeSession(stateDir())) {
+        void refreshClaudeUsage(stateDir()).then((ok) => {
+          if (ok) pushAgents(true);
+        });
+      }
     }
     // Cada poll (~1.6s); grace 0 → sale en el primer tick sin Cursor
     checkCursorStillThere();
@@ -846,6 +872,11 @@ function startWatchers(): void {
     if (ok) pushAgents(true);
     maybeAnnounceUso();
   });
+  if (hasLiveClaudeSession(stateDir())) {
+    void refreshClaudeUsage(stateDir()).then((ok) => {
+      if (ok) pushAgents(true);
+    });
+  }
 
   try {
     const dir = stateDir();
@@ -883,6 +914,9 @@ function registerIpc(): void {
         noteFocusedAgentId(id);
         pushAgents(true);
       }
+
+      // Claude Code: no hay tab de Cursor que abrir; el clic solo marca visto.
+      if (id && isClaudeSession(stateDir(), id)) return;
 
       // Refrescar títulos UI antes de abrir (no bloquea UI: await en handler async)
       try {

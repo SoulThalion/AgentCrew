@@ -105,6 +105,7 @@ function clearSessionFiles(stateDir: string, id: string): void {
     'busqueda-',
     'visto-',
     'titulo-',
+    'origen-',
   ];
   for (const p of prefixes) {
     removeFile(path.join(stateDir, `${p}${sid}.txt`));

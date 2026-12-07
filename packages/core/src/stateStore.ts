@@ -8,6 +8,7 @@ import {
   fileEstado,
   fileFrase,
   fileModo,
+  fileOrigen,
   filePrompt,
   fileRun,
   fileShell,
@@ -153,6 +154,62 @@ export function clearTitulo(stateDir: string, id: string): void {
 
 export function readTitulo(stateDir: string, id: string): string {
   return readText(fileTitulo(stateDir, id)) ?? '';
+}
+
+/** Chat de Claude Code: no se empareja con tabs UI de Cursor. */
+/**
+ * Marca chat Claude Code. Formato `claude|<pid>`: pid = proceso claude de la
+ * sesión (env CLAUDE_PID del hook). Vivo mientras ese proceso exista.
+ */
+export function markClaude(stateDir: string, id: string, pid = 0): void {
+  if (!id.trim()) return;
+  ensureStateDir(stateDir);
+  const body = pid > 0 ? `claude|${pid}` : 'claude';
+  const prev = readText(fileOrigen(stateDir, id))?.trim() ?? '';
+  if (prev === body || (pid <= 0 && prev.startsWith('claude'))) return;
+  writeAtomic(fileOrigen(stateDir, id), body, 'utf8');
+}
+
+export function isClaudeSession(stateDir: string, id: string): boolean {
+  return (readText(fileOrigen(stateDir, id))?.trim() ?? '').split('|')[0] === 'claude';
+}
+
+/** Pid del proceso claude de la sesión; 0 si no consta. */
+export function readClaudePid(stateDir: string, id: string): number {
+  const parts = (readText(fileOrigen(stateDir, id))?.trim() ?? '').split('|');
+  if (parts[0] !== 'claude') return 0;
+  const n = Number.parseInt(parts[1] ?? '', 10);
+  return Number.isFinite(n) && n > 0 ? n : 0;
+}
+
+export function pidAlive(pid: number): boolean {
+  if (!(pid > 0)) return false;
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch (e) {
+    // EPERM = existe pero sin permiso
+    return (e as NodeJS.ErrnoException).code === 'EPERM';
+  }
+}
+
+/** ¿Algún proceso claude de una sesión registrada sigue vivo? (≈ Claude Code abierto) */
+export function hasLiveClaudeSession(
+  stateDir: string,
+  alive: (pid: number) => boolean = pidAlive,
+): boolean {
+  let names: string[];
+  try {
+    names = fs.readdirSync(stateDir);
+  } catch {
+    return false;
+  }
+  for (const name of names) {
+    if (!name.startsWith('origen-') || !name.endsWith('.txt')) continue;
+    const sid = name.slice('origen-'.length, -'.txt'.length);
+    if (sid && alive(readClaudePid(stateDir, sid))) return true;
+  }
+  return false;
 }
 
 /**

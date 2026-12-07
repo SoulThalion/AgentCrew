@@ -78,6 +78,50 @@ if (Array.isArray(current.hooks.subagentStop)) {
 
 fs.writeFileSync(hooksPath, JSON.stringify(current, null, 2), 'utf8');
 
+// Claude Code (CLI, app de escritorio, extensiones): mismo bundle, --fuente claude.
+// Opt-out: AGENTCREW_CLAUDE=0.
+const claudeDir = path.join(process.env.USERPROFILE || process.env.HOME || '', '.claude');
+const claudeSettingsPath = path.join(claudeDir, 'settings.json');
+if (process.env.AGENTCREW_CLAUDE !== '0' && fs.existsSync(claudeDir)) {
+  const claudeCmd = `node "${outFile.replace(/\\/g, '/')}" --fuente claude`;
+  let settings = {};
+  if (fs.existsSync(claudeSettingsPath)) {
+    fs.copyFileSync(claudeSettingsPath, claudeSettingsPath + '.bak');
+    settings = JSON.parse(fs.readFileSync(claudeSettingsPath, 'utf8'));
+  }
+  settings.hooks = mergeClaudeHooks(settings.hooks, claudeCmd);
+  fs.writeFileSync(claudeSettingsPath, JSON.stringify(settings, null, 2), 'utf8');
+  console.log('Claude settings:', claudeSettingsPath);
+}
+
+/** Sustituye entradas agentcrew previas; conserva hooks ajenos del usuario. */
+function mergeClaudeHooks(hooks, command) {
+  const out = hooks && typeof hooks === 'object' ? hooks : {};
+  const eventos = [
+    'SessionStart',
+    'UserPromptSubmit',
+    'PreToolUse',
+    'PostToolUse',
+    'PostToolUseFailure',
+    'Notification',
+    'Stop',
+    'StopFailure',
+    'SessionEnd',
+  ];
+  for (const ev of eventos) {
+    const existing = Array.isArray(out[ev]) ? out[ev] : [];
+    const kept = existing
+      .map((g) => ({
+        ...g,
+        hooks: (g.hooks || []).filter((h) => !String(h.command || '').includes('agentcrew-hook')),
+      }))
+      .filter((g) => g.hooks.length > 0);
+    kept.push({ hooks: [{ type: 'command', command, timeout: ev === 'Stop' ? 25 : 10 }] });
+    out[ev] = kept;
+  }
+  return out;
+}
+
 // Limpieza de dists rotos de la instalación anterior
 for (const name of ['agentcrew-hooks-dist', 'agentcrew-core-dist']) {
   const p = path.join(hooksDir, name);

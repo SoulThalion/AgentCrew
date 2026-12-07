@@ -4,7 +4,7 @@ Lectura única antes de implementar o de arreglar un issue. El resto de `docs/` 
 
 ## Qué es
 
-Franja desktop de agentes Cursor: hooks Node → `~/.cursor/hooks/state/` → panel Electron. Un panel, tres docks. Windows reserva área (AppBar). Mac y Wayland no tienen reserva pública. Legacy PowerShell no se amplía.
+Franja desktop de agentes Cursor y Claude Code: hooks Node → `~/.cursor/hooks/state/` → panel Electron. Claude Code usa el mismo bundle con `--fuente claude` (instalado en `~/.claude/settings.json` por `install-hooks`); una sesión Claude con su proceso `claude` vivo (`origen-*.txt` = `claude|<CLAUDE_PID>`) mantiene el panel sin Cursor. Footer: uso Cursor (Inc/Otr) y/o Claude (5h/Sem) según qué esté abierto. Un panel, tres docks. Windows reserva área (AppBar). Mac y Wayland no tienen reserva pública. Legacy PowerShell no se amplía.
 
 Stack: `apps/panel`, `packages/core`, `packages/hooks`, `packages/dock-*`. TTS: `voces/` + Fish/ElevenLabs. Español, caveman, QA con modelo barato.
 
@@ -33,6 +33,7 @@ Dos ejes que ya se pisaron. Al arreglar uno, los tests del mismo eje siguen en v
 | 14 | El plan-build va al único tab Ticket. El focused que no es ese Ticket se queda con su chat | `composeChats` / `learnTitles` «issue #14» |
 | 15 | Quien ya tiene el sticky del tab focused no lo pierde ante un chat ajeno, salvo plan-build en tab Ticket o prompt que sí matchea | `composeChats` / `learnTitles` «issue #15» |
 | 16 | Run/Skip de otra ventana no suena al momento. Card de este comando sin proceso → sonar. Con proceso → silencio. Sin shell, tras la espera, sí suena (#12) | `approvalConfirm` «Run/Skip ajeno»; «card de este comando»; «tras la espera» |
+| 17 | Sesión Claude Code (`origen-*.txt` = `claude|pid`) vive mientras su proceso exista (no por tiempo: si no, el panel rebota). Nunca ocupa un tab Cursor ni aprende título UIA: slot propio, título = primer prompt. Su aprobación suena por `Notification` `permission_prompt` (ruta smart, sin UIA). Stdout del hook Claude siempre vacío | hooks `claude.test.ts`; `composeChats` «Claude Code»; `claudeSession` |
 
 Tensiones ya aceptadas:
 
@@ -47,6 +48,10 @@ Issue nuevo: fila en esta tabla, con su test. Luego los tests del eje.
 ## Audio
 
 - Volumen del slider (0–100) se guarda en `volumen.txt` y el MP3 lo usa. Sin ese archivo, no se sustituye el valor de ajustes por 100. Pruebas: `playVolume`, `statePrefsVolume`.
+
+## Uso Claude
+
+- `claudeUsage.ts`: `/api/oauth/usage` (5h/Sem) con el token de `~/.claude/.credentials.json`. Si caducó, lo renueva como el CLI (`platform.claude.com/v1/oauth/token`) y reescribe el archivo releyéndolo antes (no pisa una renovación del CLI). Fallo → backoff 30 min. Footer: cada fila lleva lo que falta para renovarse (`resets_at`, «2h05», «3d4h»; tooltip con hora local). Pruebas: `claudeUsage`, `resetCountdown`.
 
 ## Ampliar
 

@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { AgentSprite } from './AgentSprite';
+import { ClaudeUso } from './ClaudeUso';
 import { Settings } from './Settings';
 
 type AgentView = {
@@ -15,9 +16,33 @@ type AgentView = {
   focused?: boolean;
 };
 
-type UsoView = { incluido: string; otros: string };
+type UsoView = {
+  incluido: string;
+  otros: string;
+  /** Claude: ventana 5 h y semanal. */
+  cinco: string;
+  semana: string;
+  /** ISO de renovación de cada ventana ('' si no consta). */
+  resetCinco: string;
+  resetSemana: string;
+  showCursor: boolean;
+  showClaude: boolean;
+};
 
-const USO_DEFAULT: UsoView = { incluido: 'Inc -', otros: 'Otr -' };
+const USO_DEFAULT: UsoView = {
+  incluido: 'Inc -',
+  otros: 'Otr -',
+  cinco: '5h -',
+  semana: 'Sem -',
+  resetCinco: '',
+  resetSemana: '',
+  showCursor: true,
+  showClaude: false,
+};
+
+function textOr(v: unknown, fallback: string): string {
+  return typeof v === 'string' && v ? v : fallback;
+}
 
 const DEMO: AgentView[] = [
   { id: 'd-trab', state: 'trabajando', title: 'Trabajando', phrase: '', order: 0, subagentCount: 0, color: '#4FA3FF', label: 'Trabajando' },
@@ -35,18 +60,30 @@ function parsePayload(raw: string): { agents: AgentView[]; uso: UsoView } {
   try {
     const data = JSON.parse(raw) as {
       agents?: AgentView[];
-      uso?: Partial<UsoView>;
+      uso?: {
+        incluido?: unknown;
+        otros?: unknown;
+        claude?: {
+          cinco?: unknown;
+          semana?: unknown;
+          resetCinco?: unknown;
+          resetSemana?: unknown;
+        };
+        showCursor?: unknown;
+        showClaude?: unknown;
+      };
     };
     const agents = Array.isArray(data.agents) ? data.agents : [];
+    const u = data.uso;
     const uso: UsoView = {
-      incluido:
-        typeof data.uso?.incluido === 'string' && data.uso.incluido
-          ? data.uso.incluido
-          : USO_DEFAULT.incluido,
-      otros:
-        typeof data.uso?.otros === 'string' && data.uso.otros
-          ? data.uso.otros
-          : USO_DEFAULT.otros,
+      incluido: textOr(u?.incluido, USO_DEFAULT.incluido),
+      otros: textOr(u?.otros, USO_DEFAULT.otros),
+      cinco: textOr(u?.claude?.cinco, USO_DEFAULT.cinco),
+      semana: textOr(u?.claude?.semana, USO_DEFAULT.semana),
+      resetCinco: textOr(u?.claude?.resetCinco, ''),
+      resetSemana: textOr(u?.claude?.resetSemana, ''),
+      showCursor: u?.showCursor !== false,
+      showClaude: u?.showClaude === true,
     };
     return { agents, uso };
   } catch {
@@ -101,7 +138,9 @@ export function App() {
   if (settings) return <Settings />;
 
   const list = muestra ? DEMO : agents;
-  const FOOTER_H = 62;
+  // 62 = 2 filas de uso + botones; cada fila extra ~15 px.
+  const usoRows = (uso.showCursor ? 2 : 0) + (uso.showClaude ? 2 : 0);
+  const FOOTER_H = 62 + (usoRows - 2) * 15;
 
   return (
     <div
@@ -184,14 +223,26 @@ export function App() {
             whiteSpace: 'nowrap',
             overflow: 'hidden',
           }}
-          title="Consumo Cursor"
         >
-          <div style={{ color: '#7EB6FF' }} title="Incluido">
-            {uso.incluido}
-          </div>
-          <div style={{ color: '#E2B34C', marginTop: 1 }} title="Otros modelos">
-            {uso.otros}
-          </div>
+          {uso.showCursor && (
+            <div title="Consumo Cursor">
+              <div style={{ color: '#7EB6FF' }} title="Cursor · Incluido">
+                {uso.incluido}
+              </div>
+              <div style={{ color: '#E2B34C', marginTop: 1 }} title="Cursor · Otros modelos">
+                {uso.otros}
+              </div>
+            </div>
+          )}
+          {uso.showClaude && (
+            <ClaudeUso
+              cinco={uso.cinco}
+              semana={uso.semana}
+              resetCinco={uso.resetCinco}
+              resetSemana={uso.resetSemana}
+              marginTop={uso.showCursor ? 2 : 0}
+            />
+          )}
         </div>
         <div
           style={{

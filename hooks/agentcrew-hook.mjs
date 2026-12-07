@@ -56,7 +56,22 @@ async function main() {
   }
   const { handleEvent } = await import(pathToFileURL(he).href);
   const { defaultStateDir } = await import(pathToFileURL(core).href);
-  const evento = parseEvento(process.argv.slice(2));
+  const argv = process.argv.slice(2);
+  if (argv.includes('--fuente') && argv[argv.indexOf('--fuente') + 1] === 'claude') {
+    // Claude Code: evento en hook_event_name; stdout vacío.
+    const claude = path.join(path.dirname(he), 'claude.js');
+    if (!fs.existsSync(claude)) return;
+    const { handleClaudeEvent } = await import(pathToFileURL(claude).href);
+    let raw = '';
+    try {
+      raw = await readStdin();
+    } catch {
+      raw = '';
+    }
+    handleClaudeEvent(raw, process.env.AGENTCREW_STATE_DIR || defaultStateDir());
+    return;
+  }
+  const evento = parseEvento(argv);
   if (!evento) {
     process.stdout.write('{}');
     return;

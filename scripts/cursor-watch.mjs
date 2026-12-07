@@ -265,9 +265,35 @@ async function startPanel() {
   }
 }
 
+/**
+ * ¿Claude Code abierto? Paridad core.hasLiveClaudeSession: algún
+ * origen-*.txt = `claude|<pid>` cuyo proceso claude sigue vivo.
+ */
+function claudeLive() {
+  let names;
+  try {
+    names = fs.readdirSync(stateDir);
+  } catch {
+    return false;
+  }
+  for (const name of names) {
+    if (!name.startsWith('origen-') || !name.endsWith('.txt')) continue;
+    let parts;
+    try {
+      parts = fs.readFileSync(path.join(stateDir, name), 'utf8').trim().split('|');
+    } catch {
+      continue;
+    }
+    if (parts[0] !== 'claude') continue;
+    if (pidAlive(Number.parseInt(parts[1] ?? '', 10))) return true;
+  }
+  return false;
+}
+
 async function tick() {
   if (disabled()) return;
-  const cursor = await cursorRunning();
+  // «cursor» = hay agentes que mostrar: Cursor abierto o sesión Claude Code viva.
+  const cursor = (await cursorRunning()) || claudeLive();
   const panelUp = await panelRunning();
 
   // Edge Cursor off→on: permitir auto-start + mostrar si panel quedó oculto

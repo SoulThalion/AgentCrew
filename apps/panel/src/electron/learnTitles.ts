@@ -8,6 +8,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import {
+  isClaudeSession,
   listAgents,
   readTitulo,
   writeTitulo,
@@ -332,10 +333,11 @@ export function matchAndSaveTitles(stateDir: string, uiRaw: string[]): number {
 
   const uiNormSet = new Set(uiTitles.map(norm).filter(Boolean));
 
+  // Claude Code no tiene tab Cursor: su título es el primer prompt, no se aprende.
   const agents = listAgents(stateDir, {
     pruneOlderThan24h: false,
     applyPose: false,
-  });
+  }).filter((a) => !isClaudeSession(stateDir, a.id));
   const cands: AgentCand[] = agents.map((a) => ({
     id: a.id,
     promptN: norm(readPrompt(stateDir, a.id)),

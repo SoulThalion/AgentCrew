@@ -11,6 +11,7 @@ import {
   writeFrase,
   markVisto,
   clearRun,
+  markClaude,
 } from '../src/index.js';
 
 describe('fuzzyTitleMatch issue #9', () => {
@@ -70,6 +71,24 @@ describe('composeChats', () => {
     expect(list[0]?.title).toBe('Chat activo');
     expect(list[1]?.state).toBe('detenido');
     expect(list[1]?.title).toBe('Otro idle');
+  });
+
+  it('Claude Code: no ocupa tab Cursor aunque prompt/título coincidan; sale como slot propio', () => {
+    // Pin Cursor idle sin estado + sesión Claude activa con el mismo texto.
+    writeEstado(dir, 'cl', 'trabajando');
+    writePrompt(dir, 'cl', 'Chat activo');
+    writeTitulo(dir, 'cl', 'Chat activo');
+    markClaude(dir, 'cl');
+    writeEstado(dir, 'cu', 'esperando');
+    writePrompt(dir, 'cu', 'Otro idle');
+    const list = composeChats(dir, {
+      uiTitles: ['Chat activo', 'Otro idle'],
+      focusedTitles: [],
+    });
+    expect(list).toHaveLength(3);
+    expect(list[0]).toMatchObject({ title: 'Chat activo', state: 'detenido' });
+    expect(list[1]).toMatchObject({ id: 'cu', state: 'esperando' });
+    expect(list[2]).toMatchObject({ id: 'cl', title: 'Chat activo', state: 'trabajando' });
   });
 
   it('terminado sin leer → terminado (no detenido)', () => {

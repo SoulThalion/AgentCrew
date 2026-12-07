@@ -29,6 +29,11 @@ export function fileTitulo(stateDir: string, id: string): string {
   return path.join(stateDir, `titulo-${safeId(id)}.txt`);
 }
 
+/** Fuente del chat: `claude` (Claude Code). Sin archivo → Cursor. */
+export function fileOrigen(stateDir: string, id: string): string {
+  return path.join(stateDir, `origen-${safeId(id)}.txt`);
+}
+
 export function fileVisto(stateDir: string, id: string): string {
   return path.join(stateDir, `visto-${safeId(id)}.txt`);
 }

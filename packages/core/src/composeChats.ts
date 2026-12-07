@@ -2,6 +2,7 @@ import { isAgentState, priorityOf, type AgentState } from './states.js';
 import {
   applyDisplayPose,
   displayTitle,
+  isClaudeSession,
   isVisto,
   readFrase,
   readTitulo,
@@ -211,11 +212,16 @@ export function composeChats(
   );
   const focusedIds = new Set((opts.focusedIds ?? []).filter(Boolean));
 
-  const rawAgents = listAgents(stateDir, {
+  const allAgents = listAgents(stateDir, {
     now: opts.now,
     pruneOlderThan24h: false,
     applyPose: false,
   });
+  // Claude Code no tiene tab UI de Cursor: nunca se empareja; sale como slot propio.
+  const claudeIds = new Set(
+    allAgents.filter((a) => isClaudeSession(stateDir, a.id)).map((a) => a.id),
+  );
+  const rawAgents = allAgents.filter((a) => !claudeIds.has(a.id));
 
   if (uiTitles.length === 0) {
     return listAgents(stateDir, {
@@ -515,10 +521,10 @@ export function composeChats(
   }
 
   // Orphans: no duplicar título ya en franja; activos ya reasignados arriba.
-  for (const a of rawAgents) {
+  for (const a of allAgents) {
     if (used.has(a.id)) continue;
     const tit = normalizeTitle(readTitulo(stateDir, a.id));
-    if (tit && clavesUi.has(tit)) continue;
+    if (tit && clavesUi.has(tit) && !claudeIds.has(a.id)) continue;
     const valor = String(a.state);
     if (!ACTIVE.has(valor)) {
       if (valor !== 'terminado' && valor !== 'error') continue;
